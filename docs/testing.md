@@ -93,6 +93,25 @@ npx vitest run TopMiningButton
 Локально при уже запущенном сервере на том же порту Playwright может переиспользовать его (`reuseExistingServer`, если не `CI`).  
 В CI серверы поднимаются сами; `CI=true` → 1 worker, retries=2, junit-репортёр.
 
+### С чего начать писать новые E2E
+
+Основа уже есть: `playwright.config.js`, `tests/helpers/`, моки `/api/*`.
+
+| Приоритет | Спек | Зачем |
+|-----------|------|--------|
+| 1 | `home`, `navigation` | дым: шапка, маршруты |
+| 2 | `calculator`, `converter` | ключевые инструменты |
+| 3 | `leads`, `reviews` | конверсия (формы + мок POST) |
+| 4 | `catalog`, `articles`, `ratings` | контент |
+| 5 | `landing-pages`, Storybook | лендинги и UI-kit |
+
+```bash
+npx playwright test tests/leads.spec.js --project=app
+npx playwright test tests/reviews.spec.js tests/calculator.spec.js --project=app
+```
+
+Для POST (`/api/leads`, отзывы) моки уже в `install-api-mocks.js`.
+
 ### Структура
 
 ```
@@ -106,6 +125,8 @@ tests/
   home.spec.js
   navigation.spec.js
   calculator.spec.js
+  leads.spec.js
+  reviews.spec.js
   catalog.spec.js
   …
   storybook/

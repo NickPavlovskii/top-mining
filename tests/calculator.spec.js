@@ -23,4 +23,11 @@ test.describe('Майнинг-калькулятор', () => {
     await expect(page.getByText('Конвертер хешрейта').first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Перейти' }).first()).toBeVisible()
   })
+
+  test('показывает вкладки типа устройства ASIC / GPU / CPU', async ({ page }) => {
+    const form = page.locator('.calculator-form')
+    await expect(form.locator('.calculator-form__tab', { hasText: 'ASIC' })).toBeVisible()
+    await expect(form.locator('.calculator-form__tab', { hasText: 'GPU' })).toBeVisible()
+    await expect(form.locator('.calculator-form__tab', { hasText: 'CPU' })).toBeVisible()
+  })
 })

@@ -20,9 +20,11 @@
     <img
       v-if="resolvedSrc"
       ref="imgRef"
-      v-show="status === 'loaded'"
-      class="tm-lazy-image__img"
-      :class="imgClass"
+      :class="[
+        'tm-lazy-image__img',
+        imgClass,
+        { 'tm-lazy-image__img--pending': status !== 'loaded' },
+      ]"
       :src="resolvedSrc"
       :alt="alt"
       :loading="loading"
@@ -52,6 +54,7 @@
   /**
    * Ленивая картинка со скелетоном.
    * Нет src / ошибка загрузки → скелетон + иконка бренда.
+   * Картинка всегда в layout (opacity), иначе loading="lazy" не стартует.
    * Уже закэшированные img часто не шлют @load — проверяем complete.
    */
   const props = withDefaults(
@@ -175,6 +178,7 @@
   .tm-lazy-image__skeleton {
     position: absolute;
     inset: 0;
+    z-index: 1;
     background: linear-gradient(
       110deg,
       #1a1a1a 0%,
@@ -204,6 +208,11 @@
     width: 100%;
     height: 100%;
     object-fit: var(--tm-lazy-fit);
+  }
+
+  /* Keep img in layout so loading="lazy" can fetch; hide until decoded. */
+  .tm-lazy-image__img--pending {
+    opacity: 0;
   }
 
   .tm-lazy-image__fallback {

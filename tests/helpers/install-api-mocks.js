@@ -57,9 +57,43 @@ export async function installApiMocks(page) {
     return fulfillJson(route, mockRatingsResponse())
   })
 
-  await page.route(/\/api\/catalog\/organizations\/[^/]+\/reviews(\?|$)/, (route) =>
-    fulfillJson(route, mockOrganizationReviewsResponse()),
-  )
+  await page.route(/\/api\/catalog\/organizations\/[^/]+\/reviews(\?|$)/, (route) => {
+    if (route.request().method() === 'POST') {
+      return fulfillJson(route, {
+        source: 'mock',
+        review: {
+          id: 1,
+          authorName: 'E2E',
+          rating: 5,
+          content: 'ok',
+          status: 'approved',
+        },
+        stats: {
+          rating: 5,
+          reviewCount: 1,
+          hasPublicRating: true,
+        },
+      })
+    }
+    return fulfillJson(route, mockOrganizationReviewsResponse())
+  })
+
+  await page.route('**/api/leads', (route) => {
+    if (route.request().method() !== 'POST') {
+      return route.continue()
+    }
+    return fulfillJson(route, {
+      ok: true,
+      createLead: { id: 1, source: 'e2e', createdAt: new Date().toISOString() },
+    })
+  })
+
+  await page.route('**/api/subscribe', (route) => {
+    if (route.request().method() !== 'POST') {
+      return route.continue()
+    }
+    return fulfillJson(route, { ok: true })
+  })
 
   await page.route(/\/api\/catalog\/organizations\/[^/?]+(\?|$)/, (route) =>
     fulfillJson(route, mockOrganizationDetailResponse()),
