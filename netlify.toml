@@ -1,12 +1,11 @@
 # Nuxt 3 + Nitro на Netlify.
-# Jenkins: NITRO_PRESET=netlify npm run build && netlify deploy --prod --dir=.output/public
+# Jenkins: NITRO_PRESET=netlify npm run build && netlify deploy --prod --dir=dist
 #
-# Если сайт собирает сам Netlify из Git — используйте этот файл как build settings.
-# SSR-редиректы Nitro обычно дописывает при сборке; при статике publish = .output/public достаточно.
+# Preset `netlify` пишет статику в `dist`, SSR — в `.netlify/functions-internal`.
 
 [build]
   command = "npm ci && NITRO_PRESET=netlify npm run build"
-  publish = ".output/public"
+  publish = "dist"
 
 [build.environment]
   NODE_VERSION = "22"
