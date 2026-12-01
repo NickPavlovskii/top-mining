@@ -11,16 +11,17 @@
       ref="headerRef"
       :class="[
         'top-mining__header',
-        { 'top-mining__header--menu-open': isMobileMenuOpen },
+        { 'top-mining__header--menu-open': isMobileMenuSurfaceOpen },
+        { 'top-mining__header--menu-closing': isMobileMenuLeaving },
         { 'top-mining__header--tablet-menu': isTabletMenuOpen },
         {
           'top-mining__header--simple-menu':
-            (isSimpleMenuPage || isPhoneViewport) && !isMobileMenuOpen,
+            (isSimpleMenuPage || isPhoneViewport) && !isMobileMenuSurfaceOpen,
         },
         {
           'top-mining__header--sticky':
             isCompactHeader
-            && !isMobileMenuOpen,
+            && !isMobileMenuSurfaceOpen,
         },
       ]"
     >
@@ -40,7 +41,7 @@
         type="button"
         class="top-mining__menu-toggle"
         :aria-label="mobileMenuToggleAriaLabel"
-        :aria-expanded="isMobileMenuOpen"
+        :aria-expanded="isMobileMenuSurfaceOpen"
         @click="isMobileMenuOpen = !isMobileMenuOpen"
       >
         <span />
@@ -48,11 +49,13 @@
         <span />
       </button>
 
-      <top-mining-brand-title
-        v-if="isMobileMenuOpen && isPhoneViewport"
-        variant="menu"
-        class="top-mining__mobile-menu-title"
-      />
+      <Transition name="tm-mobile-menu-title">
+        <top-mining-brand-title
+          v-if="isMobileMenuOpen && isPhoneViewport"
+          variant="menu"
+          class="top-mining__mobile-menu-title"
+        />
+      </Transition>
 
       <nav
         class="top-mining__nav top-mining__nav--desktop"
@@ -75,6 +78,8 @@
         :nav-column-toggle-labels="navColumnToggleLabels"
         @toggle-column="toggleNavColumn"
         @nav-link-click="onNavLinkClick"
+        @before-leave="onMobileMenuBeforeLeave"
+        @after-leave="onMobileMenuAfterLeave"
       />
 
       <div class="top-mining__header-actions">
@@ -187,6 +192,10 @@
   const route = useRoute()
   const expandedNavColumns = ref<string[]>([])
   const isMobileMenuOpen = ref(false)
+  const isMobileMenuLeaving = ref(false)
+  const isMobileMenuSurfaceOpen = computed(
+    () => isMobileMenuOpen.value || isMobileMenuLeaving.value,
+  )
   const isSimpleMenuPage = computed(() => {
     const path = route.path.replace(/\/$/, '')
     return path.startsWith(INCREASE_INCOME_PAGE_PATH.replace(/\/$/, ''))
@@ -216,7 +225,7 @@
 
   const headerShellStyle = computed(() => {
     if (
-      !isMobileMenuOpen.value
+      !isMobileMenuSurfaceOpen.value
       && isCompactHeader.value
       && headerShellHeight.value > 0
     ) {
@@ -232,14 +241,54 @@
 
   const isTabletMenuOpen = computed(
     () =>
-      isMobileMenuOpen.value
+      isMobileMenuSurfaceOpen.value
       && (isTabletViewport.value
         || (isSimpleMenuPage.value && !isPhoneViewport.value)),
   )
 
   const mobileMenuToggleAriaLabel = computed(() =>
-    isMobileMenuOpen.value ? t('header.closeMenu') : t('header.openMenu'),
+    isMobileMenuSurfaceOpen.value ? t('header.closeMenu') : t('header.openMenu'),
   )
+
+  function lockMobileMenuBody() {
+    document.body.classList.add('is-mobile-menu-open')
+    savedScrollY = window.scrollY
+    document.body.style.position = 'fixed'
+    document.body.style.top = `-${savedScrollY}px`
+    document.body.style.left = '0'
+    document.body.style.right = '0'
+    document.body.style.width = '100%'
+  }
+
+  function unlockMobileMenuBody() {
+    document.body.classList.remove('is-mobile-menu-open')
+    document.body.style.position = ''
+    document.body.style.top = ''
+    document.body.style.left = ''
+    document.body.style.right = ''
+    document.body.style.width = ''
+    window.scrollTo(0, savedScrollY)
+  }
+
+  function onMobileMenuBeforeLeave() {
+    isMobileMenuLeaving.value = true
+  }
+
+  function onMobileMenuAfterLeave() {
+    if (!isMobileMenuLeaving.value && !isMobileMenuOpen.value) {
+      return
+    }
+
+    isMobileMenuLeaving.value = false
+    if (import.meta.server || isMobileMenuOpen.value) {
+      return
+    }
+
+    unlockMobileMenuBody()
+    expandedNavColumns.value = []
+    syncHeaderStickyState()
+    nextTick(updateHeaderShellHeight)
+  }
 
   const navColumnToggleLabels = computed(() =>
     Object.fromEntries(
@@ -257,27 +306,19 @@
       return
     }
 
-    document.body.classList.toggle('is-mobile-menu-open', isOpen)
-
     if (isOpen) {
-      savedScrollY = window.scrollY
-      document.body.style.position = 'fixed'
-      document.body.style.top = `-${savedScrollY}px`
-      document.body.style.left = '0'
-      document.body.style.right = '0'
-      document.body.style.width = '100%'
+      isMobileMenuLeaving.value = false
+      lockMobileMenuBody()
       return
     }
 
-    document.body.style.position = ''
-    document.body.style.top = ''
-    document.body.style.left = ''
-    document.body.style.right = ''
-    document.body.style.width = ''
-    expandedNavColumns.value = []
-    window.scrollTo(0, savedScrollY)
-    syncHeaderStickyState()
-    nextTick(updateHeaderShellHeight)
+    // Keep overlay mounted until leave transition finishes.
+    isMobileMenuLeaving.value = true
+    window.setTimeout(() => {
+      if (!isMobileMenuOpen.value && isMobileMenuLeaving.value) {
+        onMobileMenuAfterLeave()
+      }
+    }, 420)
   })
 
   watch(isPhoneViewport, () => {
@@ -300,7 +341,7 @@
   function syncHeaderStickyState() {
     const wasSticky = isHeaderSticky.value
 
-    if (!isMobileMenuOpen.value) {
+    if (!isMobileMenuSurfaceOpen.value) {
       isHeaderSticky.value =
         props.forceCompact
         || isSimpleMenuPage.value
@@ -314,7 +355,7 @@
   }
 
   function updateHeaderShellHeight() {
-    if (import.meta.server || !headerRef.value || isMobileMenuOpen.value) {
+    if (import.meta.server || !headerRef.value || isMobileMenuSurfaceOpen.value) {
       return
     }
 
@@ -345,6 +386,8 @@
 
     onBeforeUnmount(() => {
       window.removeEventListener('scroll', onScroll)
+      isMobileMenuLeaving.value = false
+      isMobileMenuOpen.value = false
       document.body.classList.remove('is-mobile-menu-open')
       document.body.style.position = ''
       document.body.style.top = ''
@@ -1424,7 +1467,7 @@
       height: 2px;
       background: var(--tm-black);
       transition:
-        transform 0.2s ease,
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.2s ease;
     }
 
@@ -1509,7 +1552,11 @@
       overflow: hidden;
       overscroll-behavior: none;
       box-shadow: none;
-      animation: top-mining-menu-in 0.26s ease both;
+      animation: top-mining-menu-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .top-mining__header--menu-open.top-mining__header--menu-closing {
+      animation: top-mining-menu-out 0.28s cubic-bezier(0.4, 0, 0.2, 1) both;
     }
 
     .top-mining__header--menu-open .top-mining__header-inner {
@@ -1607,6 +1654,93 @@
       background: var(--tm-white);
       overflow: hidden;
       box-sizing: border-box;
+      will-change: transform, opacity;
+    }
+
+    .tm-mobile-nav-enter-active {
+      transition:
+        opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tm-mobile-nav-leave-active {
+      transition:
+        opacity 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .tm-mobile-nav-enter-from,
+    .tm-mobile-nav-leave-to {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+
+    .tm-mobile-nav-enter-to,
+    .tm-mobile-nav-leave-from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item,
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-locale {
+      animation: top-mining-menu-content-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item:nth-child(1) {
+      animation-delay: 0.04s;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item:nth-child(2) {
+      animation-delay: 0.09s;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item:nth-child(3) {
+      animation-delay: 0.14s;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item:nth-child(4) {
+      animation-delay: 0.19s;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-item:nth-child(5) {
+      animation-delay: 0.24s;
+    }
+
+    .tm-mobile-nav-enter-active .top-mining__mobile-menu-locale {
+      animation-delay: 0.3s;
+    }
+
+    .tm-mobile-menu-title-enter-active,
+    .tm-mobile-menu-title-leave-active {
+      transition:
+        opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tm-mobile-menu-title-enter-from,
+    .tm-mobile-menu-title-leave-to {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+
+    .tm-mobile-menu-title-enter-to,
+    .tm-mobile-menu-title-leave-from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .top-mining__header--menu-open,
+      .top-mining__header--menu-open.top-mining__header--menu-closing,
+      .tm-mobile-nav-enter-active,
+      .tm-mobile-nav-leave-active,
+      .tm-mobile-menu-title-enter-active,
+      .tm-mobile-menu-title-leave-active,
+      .tm-mobile-nav-enter-active .top-mining__mobile-menu-item,
+      .tm-mobile-nav-enter-active .top-mining__mobile-menu-locale {
+        animation: none !important;
+        transition: none !important;
+      }
     }
 
     .top-mining__mobile-menu-scroll {
@@ -1809,7 +1943,7 @@
     @keyframes top-mining-menu-in {
       from {
         opacity: 0;
-        transform: translateY(-16px) scale(0.98);
+        transform: translateY(-12px) scale(0.985);
       }
 
       to {
@@ -1818,10 +1952,22 @@
       }
     }
 
+    @keyframes top-mining-menu-out {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+
+      to {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.985);
+      }
+    }
+
     @keyframes top-mining-menu-content-in {
       from {
         opacity: 0;
-        transform: translateY(-8px);
+        transform: translateY(14px);
       }
 
       to {

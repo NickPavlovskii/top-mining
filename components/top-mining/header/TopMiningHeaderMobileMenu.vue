@@ -1,4 +1,9 @@
 <template>
+  <Transition
+    name="tm-mobile-nav"
+    @before-leave="emit('before-leave')"
+    @after-leave="emit('after-leave')"
+  >
   <div
     v-if="props.open"
     class="top-mining__mobile-nav"
@@ -213,6 +218,7 @@
       </div>
     </div>
   </div>
+  </Transition>
 </template>
 
 <script setup lang="ts">
@@ -258,6 +264,8 @@
   const emit = defineEmits<{
     'toggle-column': [title: string]
     'nav-link-click': []
+    'before-leave': []
+    'after-leave': []
   }>()
 
   const { t, tNavItem, tNavTitle } = useT()
